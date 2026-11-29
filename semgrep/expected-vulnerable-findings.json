@@ -1,0 +1,16 @@
+{
+  "_aciklama": "Kural dogrulama: app/vulnerable taramasinda her dosyada EN AZ bu kurallar tetiklenmeli. Bir kural bozulursa veya zafiyetli koddaki ilgili ornek silinirse CI durur. Yeni bir kural eklerken buraya da ekleyin.",
+  "app/vulnerable/config.py": [
+    "custom-hardcoded-aws-key",
+    "custom-hardcoded-known-token",
+    "custom-hardcoded-password"
+  ],
+  "app/vulnerable/database.py": [
+    "custom-sql-injection"
+  ],
+  "app/vulnerable/app.py": [
+    "custom-os-popen-injection",
+    "custom-env-vars-exposure",
+    "custom-flask-debug-enabled"
+  ]
+}

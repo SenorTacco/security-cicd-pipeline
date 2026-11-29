@@ -4,12 +4,16 @@
 # UYARI: Bu uygulama DEMO amaclidir. ASLA uretimde kullanilmamalidir.
 # Semgrep CI/CD boru hattinin calistigini kanitlamak icin
 # bilerek guvenlik aciklari icerir.
+#
+# Calistirma (repo kokunden): python -m app.vulnerable.app
 
 from flask import Flask, request, jsonify
-from database import init_db, get_user_vulnerable
-from config import API_SECRET_KEY, DEBUG_MODE
+import os
 import subprocess
 import logging
+
+from .database import init_db, get_user_vulnerable
+from .config import API_SECRET_KEY, DEBUG_MODE
 
 # Loglama yapilandirmasi
 logging.basicConfig(level=logging.INFO)
@@ -59,7 +63,6 @@ def debug_info():
     ZAFiYET-7: Hassas bilgi sizintisi
     Debug bilgileri disariya acik
     """
-    import os
     logger.info("Debug endpoint'ine erisim")
     return jsonify({
         "env_vars": dict(os.environ),
@@ -70,5 +73,7 @@ def debug_info():
 
 if __name__ == "__main__":
     init_db()
-    # ZAFiYET: debug=True uretimde tehlikeli
-    app.run(host="0.0.0.0", port=5000, debug=True)
+    # ZAFiYET: debug=True uretimde tehlikeli (Werkzeug debugger = uzaktan kod
+    # calistirma). Demo makinesini korumak icin varsayilan olarak sadece
+    # localhost'a bind edilir; zafiyetin kendisi (debug=True) korunur.
+    app.run(host=os.environ.get("VULN_HOST", "127.0.0.1"), port=5000, debug=True)

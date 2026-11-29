@@ -17,29 +17,43 @@
          category: security
          cwe: "CWE-XXX"
    ```
-3. Kurali zafiyetli koda karsi test edin:
+   Yanlis pozitif riski dusukse `ERROR` (build'i durdurur), sezgisel bir
+   kuralsa `WARNING` kullanin.
+3. Ayni isimle `semgrep/tests/<dosya-adi>.py` test dosyasi yazin; yakalanmasi
+   gereken satirlarin ustune `# ruleid: custom-kural-adi`, yakalanmamasi
+   gerekenlerin ustune `# ok: custom-kural-adi` ekleyin ve calistirin:
    ```bash
-   semgrep --config semgrep/custom/yeni-kural.yml app/vulnerable/
+   semgrep --test --config semgrep/custom/ semgrep/tests/
    ```
-4. Guvenli kodun kurali tetiklemedigini dogrulayin
+4. Kural zafiyetli demo kodda (`app/vulnerable/`) bir ornegi yakaliyorsa
+   `semgrep/expected-vulnerable-findings.json` dosyasina ekleyin
+5. Guvenli kodun kurali tetiklemedigini dogrulayin:
+   ```bash
+   bash scripts/run_local_scan.sh
+   ```
+6. Test dosyalarina **sadece sahte** credential yazin
 
 ## Test Yazma
 
 1. Uygun test klasorunu secin:
-   - `tests/security/` - Guvenlik testleri
+   - `tests/unit/` - Bagimsiz birim testleri
+   - `tests/security/` - Guvenlik testleri (saldiri senaryolari, Semgrep)
    - `tests/integration/` - Entegrasyon testleri
 2. Test dosyasi adi `test_` ile baslamali
-3. conftest.py'deki fixture'lari kullanin (`vulnerable_client`, `secure_client`)
-4. Testleri calistirin:
+3. conftest.py'deki fixture'lari kullanin: `secure_client`, `secure_app`,
+   `vulnerable_client`, `fake_dns` (sahte DNS), `fake_ping` (sahte ping).
+   Testler ag erisimine bagli olmamali.
+4. Ortam degiskenlerini `os.environ` yerine `monkeypatch` ile degistirin
+5. Testleri calistirin:
    ```bash
-   pytest tests/ -v
+   pytest --cov
    ```
 
 ## PR Acma Sureci
 
 1. Feature branch olusturun: `git checkout -b feature/aciklama`
 2. Degisikliklerinizi yapin
-3. Testlerin gectiginden emin olun: `pytest tests/ -v`
+3. Testlerin ve coverage esiginin gectiginden emin olun: `pytest --cov`
 4. Semgrep taramasi yapin: `bash scripts/run_local_scan.sh`
 5. PR acin ve asagidaki bilgileri ekleyin:
    - Ne degistirildi
@@ -50,6 +64,9 @@
 
 - Python kodu PEP 8 uyumlu olmali
 - Turkce yorum satirlari kullanin
-- Tum hassas degerler ortam degiskenlerinden okunmali
-- Yeni endpoint'ler girdi dogrulama icermeli
-- Guvenli kodda Semgrep sifir bulgu raporlamali
+- Tum hassas degerler ortam degiskenlerinden okunmali; zorunlu bir deger
+  eksikse uygulama baslamamali (sessiz varsayilan deger yok)
+- Yeni endpoint'ler tip + format + uzunluk dogrulamasi icermeli
+  (`re.fullmatch` kullanin; `^...$` sondaki `\n`'i kabul eder)
+- Kullanici girdisi loglanacaksa `%r` ile loglanmali (log injection)
+- Guvenli kodda Semgrep sifir ERROR bulgusu raporlamali

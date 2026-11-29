@@ -1,64 +1,90 @@
 """
 Pytest fixture'lari.
-Her iki uygulama versiyonu icin Flask test client'i sagla.
-Modul cache temizligi ile izole calisir.
+
+Her test kendi gecici dizininde, kendi veritabaniyla calisir; ortam
+degiskenleri monkeypatch ile ayarlanir ve test bitince otomatik geri alinir.
 """
+import socket
+
 import pytest
-import sys
-import os
 
-
-def _clean_app_modules():
-    """app, database, config modullerini cache'den temizle"""
-    for mod_name in list(sys.modules.keys()):
-        if mod_name in ('app', 'database', 'config'):
-            del sys.modules[mod_name]
-
-
-def _remove_db():
-    """Calisma dizinindeki app.db dosyasini temizle"""
-    if os.path.exists("app.db"):
-        os.remove("app.db")
+TEST_SECRET_KEY = "test-secret-key-not-for-production"
 
 
 @pytest.fixture
-def vulnerable_client():
-    """Zafiyetli uygulamanin test client'i"""
-    _clean_app_modules()
-    _remove_db()
-    vuln_path = os.path.abspath(os.path.join(os.path.dirname(__file__), '..', 'app', 'vulnerable'))
-    sys.path.insert(0, vuln_path)
-    import app as vuln_app
-    import database as vuln_db
-    vuln_app.app.config['TESTING'] = True
+def secure_app(tmp_path, monkeypatch):
+    """Guvenli uygulama: gecici veritabani + test yapilandirmasi."""
+    monkeypatch.setenv("API_SECRET_KEY", TEST_SECRET_KEY)
+    monkeypatch.setenv("DATABASE_PATH", str(tmp_path / "data" / "app.db"))
+    monkeypatch.delenv("DEBUG_MODE", raising=False)
+
+    from app.secure.app import create_app
+
+    return create_app({"TESTING": True})
+
+
+@pytest.fixture
+def secure_client(secure_app):
+    """Guvenli uygulamanin test client'i"""
+    with secure_app.test_client() as client:
+        yield client
+
+
+@pytest.fixture
+def vulnerable_client(tmp_path, monkeypatch):
+    """Zafiyetli uygulamanin test client'i (veritabani gecici dizinde)."""
+    # Zafiyetli surum app.db'yi calisma dizinine yazar
+    monkeypatch.chdir(tmp_path)
+
+    from app.vulnerable import app as vuln_app
+    from app.vulnerable import database as vuln_db
+
     vuln_db.init_db()
+    vuln_app.app.config["TESTING"] = True
     with vuln_app.app.test_client() as client:
         yield client
-    # Temizlik
-    if vuln_path in sys.path:
-        sys.path.remove(vuln_path)
-    _clean_app_modules()
-    _remove_db()
 
 
 @pytest.fixture
-def secure_client():
-    """Guvenli uygulamanin test client'i"""
-    _clean_app_modules()
-    _remove_db()
-    secure_path = os.path.abspath(os.path.join(os.path.dirname(__file__), '..', 'app', 'secure'))
-    sys.path.insert(0, secure_path)
-    # Ortam degiskenlerini ayarla (guvenli config icin)
-    os.environ["API_SECRET_KEY"] = "test-secret-key"
-    os.environ["DEBUG_MODE"] = "false"
-    import app as secure_app
-    import database as secure_db
-    secure_app.app.config['TESTING'] = True
-    secure_db.init_db()
-    with secure_app.app.test_client() as client:
-        yield client
-    # Temizlik
-    if secure_path in sys.path:
-        sys.path.remove(secure_path)
-    _clean_app_modules()
-    _remove_db()
+def fake_dns(monkeypatch):
+    """
+    DNS cozumlemesini sahte bir tabloyla degistirir; testler ag erisimine
+    bagli kalmaz. Kullanim: fake_dns({"example.com": ["93.184.215.14"]})
+    """
+    def install(table):
+        def getaddrinfo(host, port, *args, **kwargs):
+            if host not in table:
+                raise socket.gaierror(socket.EAI_NONAME, "Name or service not known")
+            return [
+                (socket.AF_INET6 if ":" in ip else socket.AF_INET,
+                 socket.SOCK_STREAM, 6, "", (ip, 0))
+                for ip in table[host]
+            ]
+        monkeypatch.setattr("app.secure.app.socket.getaddrinfo", getaddrinfo)
+    return install
+
+
+class FakePing:
+    """subprocess.run yerine gecer; cagrilari kaydeder."""
+
+    def __init__(self, returncode=0, stdout="1 packets transmitted, 1 received", exc=None):
+        self.returncode = returncode
+        self.stdout = stdout
+        self.exc = exc
+        self.calls = []
+
+    def __call__(self, args, **kwargs):
+        self.calls.append((args, kwargs))
+        if self.exc:
+            raise self.exc
+        return type("Completed", (), {"returncode": self.returncode, "stdout": self.stdout})()
+
+
+@pytest.fixture
+def fake_ping(monkeypatch):
+    """Ping komutunu sahte bir uygulamayla degistirir."""
+    def install(**kwargs):
+        fake = FakePing(**kwargs)
+        monkeypatch.setattr("app.secure.app.subprocess.run", fake)
+        return fake
+    return install

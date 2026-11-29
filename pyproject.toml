@@ -1,0 +1,17 @@
+[tool.pytest.ini_options]
+testpaths = ["tests"]
+# Repo kokunu import yoluna ekler: "app.secure", "notifications", "scripts"
+pythonpath = ["."]
+addopts = "-ra --strict-markers"
+markers = [
+    "semgrep: Semgrep CLI'ini calistiran (yavas, ag erisimi gerektiren) testler",
+]
+
+[tool.coverage.run]
+source = ["app/secure", "notifications", "scripts"]
+branch = true
+
+[tool.coverage.report]
+show_missing = true
+# CI'da "pytest --cov" bu esigin altinda kalirsa basarisiz olur
+fail_under = 90

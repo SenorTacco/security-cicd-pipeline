@@ -1,5 +1,5 @@
 # Gelistirme ve test bagimliliklari
-# Not: semgrep Windows'ta pip ile desteklenmez; WSL veya Docker kullanin
-# (docker compose run semgrep-scanner). CI kendi adiminda kurar.
+# Semgrep testleri icin ayrica: pip install -r requirements-ci.txt
+# (semgrep kurulu degilse ilgili testler otomatik atlanir)
 pytest==9.1.1
 pytest-cov==7.1.0

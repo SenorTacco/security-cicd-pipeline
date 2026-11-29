@@ -1,71 +1,73 @@
 """
 Semgrep'in zafiyetli kodu yakalayip guvenli kodu gecirdigini dogrula.
-Bu test subprocess ile semgrep calistirir ve ciktiyi kontrol eder.
+CI ile ayni kural setleri ve ayni degerlendirme script'i (scripts/semgrep_gate.py)
+kullanilir. Semgrep kurulu degilse bu testler atlanir (skip).
 """
-import subprocess
 import json
+import shutil
+import subprocess
+from pathlib import Path
+
 import pytest
 
+from scripts.semgrep_gate import evaluate_gate, evaluate_verify
 
-def test_semgrep_catches_vulnerable_code():
-    """Zafiyetli kod tarandiginda EN AZ 5 bulgu olmali"""
+ROOT = Path(__file__).resolve().parents[2]
+# .github/workflows/security-pipeline.yml ile ayni olmali
+REGISTRY_RULESETS = ["p/python", "p/flask", "p/secrets", "p/owasp-top-ten"]
+
+pytestmark = [
+    pytest.mark.semgrep,
+    pytest.mark.skipif(shutil.which("semgrep") is None, reason="semgrep kurulu degil"),
+]
+
+
+def run_semgrep(*targets, registry=True):
+    configs = ["--config", "semgrep/custom/"]
+    if registry:
+        for ruleset in REGISTRY_RULESETS:
+            configs += ["--config", ruleset]
     result = subprocess.run(
-        ["semgrep", "--config", "semgrep/custom/", "--config", "p/python",
-         "--config", "p/flask", "--config", "p/secrets",
-         "--json", "app/vulnerable/"],
-        capture_output=True, text=True, encoding="utf-8", timeout=120
+        ["semgrep", *configs, "--json", "--metrics=off", *targets],
+        capture_output=True, text=True, encoding="utf-8", timeout=300, cwd=ROOT,
     )
-    report = json.loads(result.stdout)
-    findings = report.get("results", [])
-    assert len(findings) >= 5, f"Beklenen en az 5 bulgu, bulunan: {len(findings)}"
+    assert result.returncode == 0, result.stderr[-2000:]
+    return json.loads(result.stdout)
 
 
-def test_semgrep_passes_secure_code():
-    """Guvenli kod tarandiginda SIFIR ERROR bulgusu olmali"""
+@pytest.fixture(scope="module")
+def vulnerable_report():
+    return run_semgrep("app/vulnerable/")
+
+
+@pytest.fixture(scope="module")
+def production_report():
+    return run_semgrep("app/secure/", "notifications/")
+
+
+def test_custom_rule_unit_tests_pass():
+    """semgrep --test: her kural icin ruleid/ok satirlari dogru siniflanmali"""
     result = subprocess.run(
-        ["semgrep", "--config", "semgrep/custom/", "--config", "p/python",
-         "--config", "p/flask", "--config", "p/secrets",
-         "--json", "app/secure/"],
-        capture_output=True, text=True, encoding="utf-8", timeout=120
+        ["semgrep", "--test", "--metrics=off", "--config", "semgrep/custom/", "semgrep/tests/"],
+        capture_output=True, text=True, encoding="utf-8", timeout=300, cwd=ROOT,
     )
-    report = json.loads(result.stdout)
-    errors = [r for r in report.get("results", [])
-              if r.get("extra", {}).get("severity") == "ERROR"]
-    assert len(errors) == 0, f"Guvenli kodda {len(errors)} ERROR bulundu!"
+    assert result.returncode == 0, result.stdout[-3000:] + result.stderr[-2000:]
 
 
-def test_semgrep_detects_sql_injection():
-    """SQL Injection pattern'i spesifik olarak yakalanmali"""
-    result = subprocess.run(
-        ["semgrep", "--config", "semgrep/custom/", "--json",
-         "app/vulnerable/database.py"],
-        capture_output=True, text=True, encoding="utf-8", timeout=120
-    )
-    report = json.loads(result.stdout)
-    rule_ids = [r.get("check_id", "") for r in report.get("results", [])]
-    sql_rules = [r for r in rule_ids if "sql" in r.lower()]
-    assert len(sql_rules) > 0, "SQL Injection kurali tetiklenmedi!"
+def test_semgrep_passes_production_code(production_report):
+    """Uretim kodunda tarama hatasiz ve SIFIR ERROR bulgusu olmali"""
+    ok, lines = evaluate_gate(production_report)
+    assert ok, "\n".join(lines)
 
 
-def test_semgrep_detects_hardcoded_secrets():
-    """Hard-coded secret pattern'i yakalanmali"""
-    result = subprocess.run(
-        ["semgrep", "--config", "semgrep/custom/", "--json",
-         "app/vulnerable/config.py"],
-        capture_output=True, text=True, encoding="utf-8", timeout=120
-    )
-    report = json.loads(result.stdout)
-    assert len(report.get("results", [])) > 0, "Hard-coded secret tespit edilemedi!"
+def test_semgrep_catches_every_expected_vulnerability(vulnerable_report):
+    """Zafiyetli koddaki her zafiyet, beklenen kuralla yakalanmali"""
+    expected = json.loads((ROOT / "semgrep" / "expected-vulnerable-findings.json").read_text("utf-8"))
+    ok, lines = evaluate_verify(vulnerable_report, expected)
+    assert ok, "\n".join(lines)
 
 
-def test_semgrep_detects_command_injection():
-    """Command Injection pattern'i yakalanmali"""
-    result = subprocess.run(
-        ["semgrep", "--config", "semgrep/custom/", "--json",
-         "app/vulnerable/app.py"],
-        capture_output=True, text=True, encoding="utf-8", timeout=120
-    )
-    report = json.loads(result.stdout)
-    rule_ids = [r.get("check_id", "") for r in report.get("results", [])]
-    cmd_rules = [r for r in rule_ids if "popen" in r.lower() or "command" in r.lower()]
-    assert len(cmd_rules) > 0, "Command Injection kurali tetiklenmedi!"
+def test_vulnerable_code_fails_the_gate(vulnerable_report):
+    """Guvenlik kapisi zafiyetli kodu GECIRMEMELI"""
+    ok, _ = evaluate_gate(vulnerable_report)
+    assert not ok

@@ -1,46 +1,37 @@
-"""DATABASE_PATH ortam degiskeni ile veritabani yolu yapilandirmasini test et."""
-import os
-import sys
+"""Veritabani katmani ve DATABASE_PATH yapilandirmasini test et."""
+from app.secure.database import PUBLIC_USER_FIELDS, get_user_secure, init_db
 
 
-def _clean_app_modules():
-    """app, database, config modullerini cache'den temizle"""
-    for mod_name in ('app', 'database', 'config'):
-        sys.modules.pop(mod_name, None)
-
-
-def test_database_path_env_is_respected(tmp_path, monkeypatch):
-    """DATABASE_PATH verildiginde veritabani o yolda olusmali"""
-    db_file = tmp_path / "data" / "app.db"
-    monkeypatch.setenv("DATABASE_PATH", str(db_file))
-    secure_path = os.path.abspath(
-        os.path.join(os.path.dirname(__file__), '..', '..', 'app', 'secure')
-    )
-    monkeypatch.syspath_prepend(secure_path)
-    _clean_app_modules()
-    try:
-        import database
-        database.init_db()
-        # Dosya, olmayan alt dizinle birlikte belirtilen yolda olusmali
-        assert db_file.exists()
-        users = database.get_user_secure("admin")
-        assert users and users[0][1] == "admin"
-    finally:
-        _clean_app_modules()
+def test_database_path_env_is_respected(secure_app, tmp_path):
+    """DATABASE_PATH verildiginde veritabani o yolda (alt dizinle) olusmali"""
+    assert (tmp_path / "data" / "app.db").exists()
 
 
 def test_database_path_defaults_to_local_file(tmp_path, monkeypatch):
     """DATABASE_PATH verilmezse calisma dizininde app.db olusmali"""
-    monkeypatch.delenv("DATABASE_PATH", raising=False)
     monkeypatch.chdir(tmp_path)
-    secure_path = os.path.abspath(
-        os.path.join(os.path.dirname(__file__), '..', '..', 'app', 'secure')
-    )
-    monkeypatch.syspath_prepend(secure_path)
-    _clean_app_modules()
-    try:
-        import database
-        database.init_db()
-        assert (tmp_path / "app.db").exists()
-    finally:
-        _clean_app_modules()
+    init_db("app.db")
+    assert (tmp_path / "app.db").exists()
+
+
+def test_get_user_returns_only_public_fields(tmp_path):
+    db = str(tmp_path / "app.db")
+    init_db(db)
+    users = get_user_secure(db, "admin")
+    assert users == [{"id": 1, "username": "admin", "email": "admin@example.com"}]
+    assert "password_hash" not in PUBLIC_USER_FIELDS
+
+
+def test_init_db_is_idempotent(tmp_path):
+    """Uygulama her basladiginda init_db calisir; kayitlar cogalmamali"""
+    db = str(tmp_path / "app.db")
+    init_db(db)
+    init_db(db)
+    assert len(get_user_secure(db, "admin")) == 1
+
+
+def test_sql_injection_payload_is_treated_as_data(tmp_path):
+    """Katman seviyesinde de parametrik sorgu: payload sadece veri olarak islenir"""
+    db = str(tmp_path / "app.db")
+    init_db(db)
+    assert get_user_secure(db, "' OR '1'='1") == []

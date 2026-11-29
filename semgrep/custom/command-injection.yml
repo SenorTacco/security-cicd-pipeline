@@ -3,9 +3,11 @@ rules:
     pattern-either:
       - pattern: os.popen(...)
       - pattern: subprocess.os.popen(...)
+      - pattern: subprocess.getoutput(...)
+      - pattern: subprocess.getstatusoutput(...)
     message: >
-      os.popen() kullanimi tespit edildi. Bu fonksiyon her zaman shell uzerinden
-      komut calistirir ve Command Injection'a aciktir.
+      os.popen() / subprocess.getoutput() kullanimi tespit edildi. Bu fonksiyonlar
+      her zaman shell uzerinden komut calistirir ve Command Injection'a aciktir.
       subprocess.run() + shell=False kullanin.
     severity: ERROR
     languages: [python]
@@ -31,9 +33,13 @@ rules:
       - pattern: subprocess.run(..., shell=True, ...)
       - pattern: subprocess.call(..., shell=True, ...)
       - pattern: subprocess.Popen(..., shell=True, ...)
+      - pattern: subprocess.check_output(..., shell=True, ...)
+      - pattern: subprocess.check_call(..., shell=True, ...)
     message: >
       subprocess shell=True ile cagriliyor. Kullanici girdisi iceriyorsa
       Command Injection riski vardir. shell=False ve liste argumanlari kullanin.
+      (Kullanici girdisinin aktigi durumlar p/python kurallariyla ERROR olarak
+      ayrica yakalanir.)
     severity: WARNING
     languages: [python]
     metadata:

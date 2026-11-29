@@ -7,6 +7,7 @@ Discord veya Slack webhook'una gonderir.
 Kullanim:
   python send_alert.py --report semgrep-report.json --webhook-url <URL>
   python send_alert.py --type success --message "Deploy OK" --webhook-url <URL>
+  python send_alert.py --type failure --message "Testler basarisiz" --webhook-url <URL>
 """
 
 import json
@@ -14,6 +15,7 @@ import sys
 import argparse
 import logging
 from datetime import datetime, timezone
+from urllib.parse import urlsplit
 
 # Loglama yapilandirmasi
 logging.basicConfig(level=logging.INFO)
@@ -74,7 +76,26 @@ def parse_semgrep_report(report_path):
     return summary
 
 
-def build_discord_payload(report_summary, alert_type="failure"):
+def _finding_lines(findings, bold):
+    """Bulgu listesini (en fazla 10) okunabilir satirlara cevir."""
+    lines = []
+    for finding in findings[:10]:
+        severity_icon = "HATA" if finding["severity"] == "ERROR" else "UYARI"
+        short_msg = finding["message"].strip().split("\n")[0][:100]
+        lines.append(f"{bold}{finding['file']}:{finding['line']}{bold} — [{severity_icon}] {short_msg}")
+    if len(findings) > 10:
+        lines.append(f"...ve {len(findings) - 10} bulgu daha")
+    return lines
+
+
+def _failure_text(report_summary, message, bold):
+    """Hata bildiriminin aciklama metni: ozel mesaj + (varsa) bulgu detaylari."""
+    lines = [message] if message else []
+    lines.extend(_finding_lines(report_summary.get("findings", []), bold))
+    return "\n".join(lines) if lines else "Detay bulunamadi."
+
+
+def build_discord_payload(report_summary, alert_type="failure", message=""):
     """
     Discord Embed formatinda mesaj olustur.
     """
@@ -85,37 +106,23 @@ def build_discord_payload(report_summary, alert_type="failure"):
             "embeds": [{
                 "title": "Deploy Basarili",
                 "color": 65280,  # Yesil
-                "description": "Tum guvenlik kontrolleri gecti ve deploy basariyla tamamlandi.",
+                "description": message or "Tum guvenlik kontrolleri gecti ve deploy basariyla tamamlandi.",
                 "footer": {"text": "CI/CD Guvenlik Boru Hatti"},
                 "timestamp": now
             }]
         }
 
     # Basarisizlik (guvenlik uyarisi) bildirimi
-    findings = report_summary.get("findings", [])
-
-    # Bulgu detaylarini olustur (maksimum 10 bulgu)
-    details_lines = []
-    for finding in findings[:10]:
-        severity_icon = "HATA" if finding["severity"] == "ERROR" else "UYARI"
-        short_msg = finding["message"].strip().split("\n")[0][:100]
-        details_lines.append(
-            f"**{finding['file']}:{finding['line']}** — [{severity_icon}] {short_msg}"
-        )
-
-    if len(findings) > 10:
-        details_lines.append(f"...ve {len(findings) - 10} bulgu daha")
-
-    description = "\n".join(details_lines) if details_lines else "Detay bulunamadi."
+    description = _failure_text(report_summary, message, bold="**")
 
     return {
         "embeds": [{
             "title": "GUVENLIK UYARISI — Pipeline Durduruldu",
             "color": 16711680,  # Kirmizi
             "fields": [
-                {"name": "Toplam Bulgu", "value": str(report_summary["total_findings"]), "inline": True},
-                {"name": "Kritik (ERROR)", "value": str(report_summary["errors"]), "inline": True},
-                {"name": "Uyari (WARNING)", "value": str(report_summary["warnings"]), "inline": True}
+                {"name": "Toplam Bulgu", "value": str(report_summary.get("total_findings", 0)), "inline": True},
+                {"name": "Kritik (ERROR)", "value": str(report_summary.get("errors", 0)), "inline": True},
+                {"name": "Uyari (WARNING)", "value": str(report_summary.get("warnings", 0)), "inline": True}
             ],
             "description": description,
             "footer": {"text": "CI/CD Guvenlik Boru Hatti"},
@@ -124,7 +131,7 @@ def build_discord_payload(report_summary, alert_type="failure"):
     }
 
 
-def build_slack_payload(report_summary, alert_type="failure"):
+def build_slack_payload(report_summary, alert_type="failure", message=""):
     """
     Slack Block Kit formatinda mesaj olustur.
     """
@@ -139,26 +146,14 @@ def build_slack_payload(report_summary, alert_type="failure"):
                     "type": "section",
                     "text": {
                         "type": "mrkdwn",
-                        "text": "Tum guvenlik kontrolleri gecti ve deploy basariyla tamamlandi."
+                        "text": message or "Tum guvenlik kontrolleri gecti ve deploy basariyla tamamlandi."
                     }
                 }
             ]
         }
 
     # Basarisizlik bildirimi
-    findings = report_summary.get("findings", [])
-
-    # Bulgu detaylarini olustur
-    details_lines = []
-    for finding in findings[:10]:
-        severity_icon = "HATA" if finding["severity"] == "ERROR" else "UYARI"
-        short_msg = finding["message"].strip().split("\n")[0][:100]
-        details_lines.append(f"*{finding['file']}:{finding['line']}* — [{severity_icon}] {short_msg}")
-
-    if len(findings) > 10:
-        details_lines.append(f"...ve {len(findings) - 10} bulgu daha")
-
-    details_text = "\n".join(details_lines) if details_lines else "Detay bulunamadi."
+    details_text = _failure_text(report_summary, message, bold="*")
 
     return {
         "blocks": [
@@ -169,9 +164,9 @@ def build_slack_payload(report_summary, alert_type="failure"):
             {
                 "type": "section",
                 "fields": [
-                    {"type": "mrkdwn", "text": f"*Toplam Bulgu:* {report_summary['total_findings']}"},
-                    {"type": "mrkdwn", "text": f"*Kritik:* {report_summary['errors']}"},
-                    {"type": "mrkdwn", "text": f"*Uyari:* {report_summary['warnings']}"}
+                    {"type": "mrkdwn", "text": f"*Toplam Bulgu:* {report_summary.get('total_findings', 0)}"},
+                    {"type": "mrkdwn", "text": f"*Kritik:* {report_summary.get('errors', 0)}"},
+                    {"type": "mrkdwn", "text": f"*Uyari:* {report_summary.get('warnings', 0)}"}
                 ]
             },
             {
@@ -216,7 +211,9 @@ def send_webhook(webhook_url, payload):
     Webhook URL'ine POST istegi gonder.
     Basarisiz olursa bir kez daha dener.
     """
-    logger.info("Webhook'a bildirim gonderiliyor: %s", webhook_url[:50] + "...")
+    # Webhook URL'i bir secret'tir; GitHub sadece tam degeri maskeler, bu
+    # yuzden URL'in herhangi bir parcasi yerine sadece host loglanir.
+    logger.info("Webhook'a bildirim gonderiliyor: %s", urlsplit(webhook_url).netloc or "?")
 
     for attempt in range(1, 3):
         try:
@@ -237,7 +234,8 @@ def main():
     """
     parser = argparse.ArgumentParser(description="CI/CD Guvenlik Bildirimi")
     parser.add_argument("--report", help="Semgrep rapor dosyasi yolu")
-    parser.add_argument("--webhook-url", required=True, help="Webhook URL")
+    parser.add_argument("--webhook-url", required=True,
+                        help="Webhook URL (bos ise bildirim atlanir)")
     parser.add_argument("--type", default="failure", choices=["failure", "success"])
     parser.add_argument("--message", default="", help="Ozel mesaj")
     parser.add_argument("--platform", default="discord", choices=["discord", "slack"])
@@ -249,19 +247,18 @@ def main():
         print("Webhook URL yapilandirilmamis, bildirim atlaniyor.")
         sys.exit(0)
 
+    if urlsplit(args.webhook_url).scheme != "https":
+        print("Webhook URL https ile baslamali, bildirim atlaniyor.")
+        sys.exit(0)
+
+    builder = build_slack_payload if args.platform == "slack" else build_discord_payload
     payload = None
 
-    if args.type == "failure" and args.report:
-        summary = parse_semgrep_report(args.report)
-        if args.platform == "slack":
-            payload = build_slack_payload(summary, alert_type="failure")
-        else:
-            payload = build_discord_payload(summary, alert_type="failure")
+    if args.type == "failure" and (args.report or args.message):
+        summary = parse_semgrep_report(args.report) if args.report else {}
+        payload = builder(summary, alert_type="failure", message=args.message)
     elif args.type == "success":
-        if args.platform == "slack":
-            payload = build_slack_payload({}, alert_type="success")
-        else:
-            payload = build_discord_payload({}, alert_type="success")
+        payload = builder({}, alert_type="success", message=args.message)
 
     if payload:
         success = send_webhook(args.webhook_url, payload)

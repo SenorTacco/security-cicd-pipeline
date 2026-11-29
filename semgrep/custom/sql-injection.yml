@@ -1,28 +1,39 @@
 rules:
-  - id: custom-sql-string-concat
-    patterns:
-      - pattern: |
-          $QUERY = "..." + $INPUT + "..."
-          ...
-          $CURSOR.execute($QUERY)
+  # Taint analizi: disaridan gelen veri (Flask request'i veya bir fonksiyonun
+  # parametresi) SQL metnine akiyorsa yakalar. String birlestirme, % format,
+  # .format() ve f-string'in hepsi taint'i tasidigi icin tek kural yeterlidir;
+  # parametre olarak (ikinci arguman) verilen degerler guvenlidir ve yakalanmaz.
+  - id: custom-sql-injection
+    mode: taint
+    pattern-sources:
+      # Flask istegi (request.args, request.form, request.get_json() ...)
+      - pattern: flask.request.$ATTR
+      # Yardimci fonksiyon parametreleri: veritabani katmani genellikle
+      # girdiyi parametre olarak alir; kaynagi gormeden de yakalamak icin
+      - patterns:
+          - pattern-inside: |
+              def $FUNC(..., $PARAM, ...):
+                ...
+          - pattern: $PARAM
+    pattern-sanitizers:
+      # Sayiya cevrilen deger SQL metnine guvenle girebilir
+      - pattern: int(...)
+      - pattern: float(...)
+    pattern-sinks:
+      - patterns:
+          - pattern-either:
+              - pattern: $DB.execute($QUERY, ...)
+              - pattern: $DB.executemany($QUERY, ...)
+              - pattern: $DB.executescript($QUERY, ...)
+          - focus-metavariable: $QUERY
     message: >
-      SQL sorgusunda string birlestirme tespit edildi.
-      Bu SQL Injection'a acik kapi birakir.
-      Parametrik sorgu kullanin: cursor.execute("SELECT * FROM users WHERE id = ?", (user_id,))
+      Disaridan gelen veri SQL sorgu metnine ekleniyor (string birlestirme,
+      %, .format() veya f-string). Bu SQL Injection'a acik kapi birakir.
+      Parametrik sorgu kullanin:
+      cursor.execute("SELECT * FROM users WHERE id = ?", (user_id,))
     severity: ERROR
     languages: [python]
     metadata:
       category: security
       confidence: HIGH
       cwe: "CWE-89: SQL Injection"
-
-  - id: custom-sql-fstring
-    pattern: |
-      $CURSOR.execute(f"...{$INPUT}...")
-    message: >
-      SQL sorgusunda f-string kullanimi tespit edildi. SQL Injection riski!
-    severity: ERROR
-    languages: [python]
-    metadata:
-      category: security
-      cwe: "CWE-89"

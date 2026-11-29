@@ -16,8 +16,9 @@ rules:
     message: >
       Flask uygulamasi debug=True ile calistiriliyor. Uretimde debug modu
       hata izlerini (stack trace) ve interaktif debugger'i disariya acar.
+      Werkzeug debugger'i, erisebilen herkese sunucuda kod calistirma imkani verir.
       Ortam degiskeninden okuyun veya debug=False kullanin.
-    severity: WARNING
+    severity: ERROR
     languages: [python]
     metadata:
       category: security

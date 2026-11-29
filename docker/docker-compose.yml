@@ -7,12 +7,12 @@ services:
     ports:
       - "5000:5000"
     environment:
-      - FLASK_ENV=development
-      - API_SECRET_KEY=${API_SECRET_KEY:-dev-secret-key}
       - DEBUG_MODE=false
       - DATABASE_PATH=/app/data/app.db
     env_file:
-      # Hassas degiskenler .env'den okunur; dosya yoksa compose yine calisir
+      # API_SECRET_KEY ZORUNLUDUR ve .env'den okunur (cp .env.example .env).
+      # Tanimli degilse uygulama varsayilan bir anahtarla calismak yerine
+      # baslatilirken hata verir.
       - path: ../.env
         required: false
     volumes:
@@ -24,8 +24,9 @@ services:
 
   # Semgrep tarama servisi (opsiyonel, CI/CD disinda lokal test icin)
   semgrep-scanner:
-    # Guncel imaj adi semgrep/semgrep (returntocorp/semgrep eski isim)
-    image: semgrep/semgrep:1.96.0
+    # Surum requirements-ci.txt'deki semgrep surumu ile ayni tutulmali
+    image: semgrep/semgrep:1.187.0
+    working_dir: /src
     volumes:
       - ../app:/src/app:ro
       - ../semgrep:/src/semgrep:ro
@@ -34,9 +35,11 @@ services:
         --config p/python
         --config p/flask
         --config p/secrets
-        --config /src/semgrep/custom/
+        --config p/owasp-top-ten
+        --config semgrep/custom/
+        --metrics=off
         --json
-        /src/app/
+        app/
     networks:
       - app-network
 

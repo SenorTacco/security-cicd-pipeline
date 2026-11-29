@@ -1,0 +1,5 @@
+# CI'da kullanilan tarama araclari - surumler sabit (tekrarlanabilir sonuc),
+# Dependabot bu dosyayi da gunceller. docker/docker-compose.yml'deki semgrep
+# imaj surumu ile ayni tutun.
+semgrep==1.187.0
+pip-audit==2.10.1

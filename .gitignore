@@ -38,3 +38,10 @@ Thumbs.db
 # Coverage
 htmlcov/
 .coverage
+
+# Semgrep
+vulnerable-report.json
+# Tarama raporlari
+gitleaks-report.json
+trivy-report.json
+coverage.xml

@@ -1,0 +1,15 @@
+# gitleaks yapilandirmasi: varsayilan kurallar + bilincli sahte secret'lar
+# icin dar kapsamli istisnalar. Yeni bir yol eklerken gerekcesini yazin.
+title = "security-cicd-pipeline gitleaks config"
+
+[extend]
+useDefault = true
+
+[allowlist]
+description = "Kasitli sahte credential iceren demo ve kural testi dosyalari"
+paths = [
+  # Kasitli zafiyetli demo yapilandirmasi (AWS dokumantasyon ornekleri vb.)
+  '''^app/vulnerable/config\.py$''',
+  # Semgrep kural testleri: kurallarin yakaladigini kanitlayan sahte token'lar
+  '''^semgrep/tests/''',
+]

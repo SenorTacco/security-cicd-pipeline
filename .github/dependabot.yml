@@ -2,14 +2,14 @@
 # ve her PR guvenlik pipeline'indan gecmek zorundadir.
 version: 2
 updates:
-  # Python bagimliliklari - kok dizinden tarama app/requirements.txt ve
-  # requirements-dev.txt dosyalarinin ikisini de kapsar
+  # Python bagimliliklari - kok dizinden tarama app/requirements.txt,
+  # requirements-dev.txt ve requirements-ci.txt dosyalarini kapsar
   - package-ecosystem: "pip"
     directory: "/"
     schedule:
       interval: "weekly"
 
-  # GitHub Actions surumleri
+  # GitHub Actions surumleri (SHA ile sabitlenmis action'lar dahil)
   - package-ecosystem: "github-actions"
     directory: "/"
     schedule:
@@ -17,6 +17,12 @@ updates:
 
   # Docker base image (docker/Dockerfile)
   - package-ecosystem: "docker"
+    directory: "/docker"
+    schedule:
+      interval: "weekly"
+
+  # docker-compose imajlari (semgrep-scanner)
+  - package-ecosystem: "docker-compose"
     directory: "/docker"
     schedule:
       interval: "weekly"

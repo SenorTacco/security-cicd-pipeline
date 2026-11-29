@@ -1,11 +1,22 @@
+# Imaja sadece app/__init__.py, app/secure/ ve app/requirements.txt girer
 .git
 .github
-__pycache__
-*.pyc
+.claude
+**/__pycache__
+**/*.pyc
+.pytest_cache
+.coverage
+htmlcov/
 .env
+.env.*
 *.md
 docs/
 tests/
 semgrep/
+scripts/
+notifications/
 app/vulnerable/
-semgrep-report.json
+requirements-*.txt
+pyproject.toml
+*.json
+*.sarif

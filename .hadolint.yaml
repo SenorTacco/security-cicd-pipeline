@@ -1,0 +1,6 @@
+# hadolint yapilandirmasi (CI: Docker Build job'u)
+ignored:
+  # apt paket surumlerini sabitlemek Debian guvenlik yamalari geldikce build'i
+  # kirar; bunun yerine "apt-get upgrade" + Trivy imaj taramasi kullaniliyor.
+  - DL3008
+failure-threshold: warning

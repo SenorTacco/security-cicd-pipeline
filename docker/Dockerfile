@@ -1,7 +1,7 @@
 # syntax=docker/dockerfile:1
 
 # ---- 1. Asama: bagimliliklari izole bir sanal ortama kur ----
-FROM python:3.14-slim AS builder
+FROM python:3.15-slim AS builder
 
 WORKDIR /build
 COPY app/requirements.txt .
@@ -12,7 +12,7 @@ RUN python -m venv /opt/venv \
     && /opt/venv/bin/pip uninstall --yes pip
 
 # ---- 2. Asama: calisma imaji ----
-FROM python:3.14-slim
+FROM python:3.15-slim
 
 # Isletim sistemi guvenlik yamalari + /api/ping icin ping komutu.
 # Sistem pip'i (ve ensurepip ile gelen pip paketi) de kaldirilir: calisma

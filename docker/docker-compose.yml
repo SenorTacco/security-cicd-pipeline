@@ -25,7 +25,7 @@ services:
   # Semgrep tarama servisi (opsiyonel, CI/CD disinda lokal test icin)
   semgrep-scanner:
     # Surum requirements-ci.txt'deki semgrep surumu ile ayni tutulmali
-    image: semgrep/semgrep:1.187.0
+    image: semgrep/semgrep:1.188.0
     working_dir: /src
     volumes:
       - ../app:/src/app:ro
